@@ -6,6 +6,8 @@ Figures 1-4 from the results of run_experiments.py (takes seconds).
 
 The --summary option draws Figures 1-3 from another machine's summary.json (the paper
 uses the Mac run). Figure 4 always comes from results/all_runs.csv.
+Error bars / bands are 95% bootstrap intervals over chips (none when drawn from a summary,
+which only holds averages).
 """
 import argparse
 import json
@@ -14,8 +16,8 @@ import os
 import numpy as np
 import pandas as pd
 
-from common import (HERE, INK, MODEL_COLORS, MODEL_NAMES, NAVY, NICE_NAMES, PINK,
-                    PINK_SHADES, RESULTS, TOP_K, load_lime_runs, pyplot, savefig)
+from common import (GREY, HERE, INK, MODEL_COLORS, MODEL_NAMES, NAVY, NICE_NAMES, PINK,
+                    PINK_SHADES, RESULTS, TOP_K, bootstrap_ci, load_lime_runs, pyplot, savefig)
 
 plt = pyplot("wide")
 
@@ -33,8 +35,10 @@ def load_tables(summary_path=None):
     A = pd.DataFrame([dict(model=m, jaccard=S["A_seeds"][m]["jaccard"],
                            n_distinct_top1=2 if i < round(n * S["A_share_chips_top1_changes"][m]) else 1)
                       for m in S["A_seeds"] for i in range(n)])
-    B = pd.DataFrame([dict(n_samples=int(k), **v) for k, v in S["B_samples"].items()])
-    C = pd.DataFrame([dict(width_mult=float(k), **v) for k, v in S["C_width"].items()])
+    def averages(d):   # drop the *_ci95 entries newer summaries carry
+        return {k: v for k, v in d.items() if not k.endswith("_ci95")}
+    B = pd.DataFrame([dict(n_samples=int(k), **averages(v)) for k, v in S["B_samples"].items()])
+    C = pd.DataFrame([dict(width_mult=float(k), **averages(v)) for k, v in S["C_width"].items()])
     print("Figures 1-3 drawn from", summary_path)
     return A, B, C
 
@@ -43,15 +47,20 @@ def load_tables(summary_path=None):
 def fig_seed_instability(A):
     """Experiment A: only the random seed changes."""
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
-    vals_j = [A[A.model == m].jaccard.mean() for m in MODEL_NAMES]
-    vals_c = [(A[A.model == m].n_distinct_top1 > 1).mean() * 100 for m in MODEL_NAMES]
-    for ax, vals, title, fmt, lim in [
-            (axes[0], vals_j, "Top-5 sensor overlap between runs\n(1.0 = identical answer)", "{:.2f}", 1),
-            (axes[1], vals_c, "Chips whose #1 sensor changed\nacross 10 seeds (%)", "{:.0f}%", 100)]:
+    per_model = [A[A.model == m] for m in MODEL_NAMES]
+    J = [g.jaccard.values for g in per_model]
+    changed = [(g.n_distinct_top1.values > 1) * 100.0 for g in per_model]
+    for ax, samples, title, fmt, lim in [
+            (axes[0], J, "Top-5 sensor overlap between runs\n(1.0 = identical answer)", "{:.2f}", 1),
+            (axes[1], changed, "Chips whose #1 sensor changed\nacross 10 seeds (%)", "{:.0f}%", 100)]:
+        vals = [x.mean() for x in samples]
+        cis = [bootstrap_ci(x) for x in samples]
+        err = np.array([[v - lo, hi - v] for v, (lo, hi) in zip(vals, cis)]).T
         bars = ax.bar([NICE_NAMES[m] for m in MODEL_NAMES], vals,
-                      color=[MODEL_COLORS[m] for m in MODEL_NAMES], width=0.5)
-        for b, v in zip(bars, vals):
-            ax.text(b.get_x() + b.get_width() / 2, v + lim * 0.02, fmt.format(v),
+                      color=[MODEL_COLORS[m] for m in MODEL_NAMES], width=0.5,
+                      yerr=err, error_kw=dict(ecolor=GREY, lw=1.2, capsize=4))
+        for b, v, (_, hi) in zip(bars, vals, cis):
+            ax.text(b.get_x() + b.get_width() / 2, hi + lim * 0.02, fmt.format(v),
                     ha="center", va="bottom", color=INK)
         ax.set_ylim(0, lim * 1.12)
         ax.set_title(title, fontsize=11, loc="left")
@@ -66,17 +75,23 @@ def fig_seed_instability(A):
 def fig_sweep(df, col, xlabel, title, fname):
     """Experiments B and C: sweep one LIME setting (random forest, log x-axis)."""
     g = df.groupby(col)[["jaccard", "top1_agree", "r2"]].mean()
+    ci = {c: np.array([bootstrap_ci(df[df[col] == x][c]) for x in g.index])
+          for c in ["jaccard", "top1_agree", "r2"]}
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
     ax = axes[0]
     ax.plot(g.index, g.jaccard, "-o", color=NAVY, lw=2, ms=7)
     ax.plot(g.index, g.top1_agree, "-s", color=PINK, lw=2, ms=7)
+    for c, color in [("jaccard", NAVY), ("top1_agree", PINK)]:
+        ax.fill_between(g.index, ci[c][:, 0], ci[c][:, 1], color=color, alpha=0.15, lw=0)
     ax.text(g.index[-1], g.jaccard.iloc[-1], "  top-5 overlap", color=INK, va="center")
     ax.text(g.index[-1], g.top1_agree.iloc[-1], "  #1 sensor agreement", color=INK, va="center")
     ax.set_ylim(0, 1.05)
     ax.set_title("Agreement across 5 seeds (1.0 = always same)", fontsize=11, loc="left")
     axes[1].plot(g.index, g.r2, "-o", color=NAVY, lw=2, ms=7)
-    axes[1].set_ylim(0, max(0.3, g.r2.max() * 1.2))
-    axes[1].set_title("How well LIME's simple model fits (R²)", fontsize=11, loc="left")
+    axes[1].fill_between(g.index, ci["r2"][:, 0], ci["r2"][:, 1], color=NAVY, alpha=0.15, lw=0)
+    axes[1].set_ylim(0, max(0.3, ci["r2"].max() * 1.2))
+    # LIME scores its surrogate on the same samples it was fit on
+    axes[1].set_title("How well LIME's simple model fits (in-sample R²)", fontsize=11, loc="left")
     for ax in axes:
         ax.set_xlabel(xlabel)
         ax.set_xscale("log")

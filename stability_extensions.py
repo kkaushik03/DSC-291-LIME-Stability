@@ -9,6 +9,12 @@ Two extensions to the LIME stability study (run after run_experiments.py, ~6 min
        - TreeSHAP / linear SHAP (exact, no randomness): do LIME and SHAP agree?
        - KernelSHAP (sampling-based, like LIME):        is SHAP more stable?
 
+     SHAP has two "exact" versions for trees (Lundberg & Lee). Path-dependent TreeSHAP
+     follows the trees' own training splits; interventional SHAP averages over a
+     background data set. KernelSHAP estimates the interventional version, so its
+     accuracy is checked against interventional TreeSHAP on the *same* weighted k-means
+     background. The gap between the two exact versions is reported separately.
+
 Writes results/extensions_summary.json, figures/fig6_grouped_sensors.png and
 figures/fig7_lime_vs_shap.png.
 
@@ -19,22 +25,20 @@ import argparse
 import json
 import os
 import time
-import warnings
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 
 import numpy as np
 
 from common import (GREY, MODEL_COLORS, NAVY, NICE_NAMES, PINK, RESULTS, SOFT_BLUE, TOP_K,
-                    get_setup, jaccard, load_lime_runs, mean_pairwise_jaccard, pyplot,
-                    savefig, top1_agreement)
-
-warnings.filterwarnings("ignore")
+                    bootstrap_ci, chance_jaccard, get_setup, jaccard, load_lime_runs,
+                    mean_pairwise_jaccard, pyplot, savefig, top1_agreement)
 
 THRESHOLDS = [0.9, 0.8, 0.7, 0.5]   # |Spearman r| needed to put sensors in one group
 KSHAP_SEEDS = list(range(5))
 KSHAP_NSAMPLES = int(os.environ.get("KSHAP_NSAMPLES", 5000))
-CHANCE_J_SENSOR = 0.006             # two random top-5 sets out of 446 sensors
+N_BACKGROUND = 10                   # k-means centres used as SHAP background
 SUMMARY_FILE = os.path.join(RESULTS, "extensions_summary.json")
 
 
@@ -78,9 +82,11 @@ def group_analysis(groups, runs):
             per_model[model] = dict(J_sensor=float(np.mean(J_sensor)),
                                     J_group=float(np.mean(J_group)),
                                     A_group=float(np.mean(A_group)))
+            per_model[model]["J_group_ci95"] = bootstrap_ci(J_group)
         res[str(t)] = dict(n_groups=len(sizes), largest_group=int(max(sizes.values())),
                            singletons=int(sum(1 for v in sizes.values() if v == 1)),
-                           chance_J_group=float(chance), models=per_model)
+                           chance_J_group=float(chance),
+                           chance_J_sensor=chance_jaccard(len(features)), models=per_model)
     return res
 
 
@@ -90,18 +96,45 @@ def top_k_names(values):
     return [features[j] for j in np.argsort(-np.abs(values))[:TOP_K]]
 
 
+@lru_cache(maxsize=None)
+def kshap_background():
+    """Weighted k-means summary of the training chips (computed once per process)."""
+    import shap
+    return shap.kmeans(get_setup().X_tr.values, N_BACKGROUND)
+
+
+def fail_class(sv):
+    return sv[1] if isinstance(sv, list) else (sv[..., 1] if sv.ndim == 3 else sv)
+
+
 def exact_shap_tops(chips):
-    """Deterministic SHAP top-5 per chip: TreeSHAP for RF, linear SHAP for LR."""
+    """Deterministic SHAP top-5 per chip.
+
+    random_forest                 path-dependent TreeSHAP of P(FAIL) (compared with LIME)
+    random_forest_interventional  interventional TreeSHAP of P(FAIL) on the KernelSHAP
+                                  background: the exact value KernelSHAP estimates
+    logistic_regression           linear SHAP of the log-odds
+    """
     import shap
     S = get_setup()
+    rf = S.models["random_forest"]
     X = S.X_te.values[chips]
-    # path-dependent TreeSHAP, explaining P(FAIL)
-    sv = shap.TreeExplainer(S.models["random_forest"]).shap_values(X)
-    sv = sv[1] if isinstance(sv, list) else (sv[..., 1] if sv.ndim == 3 else sv)
+    path = fail_class(shap.TreeExplainer(rf).shap_values(X))
+    # SHAP values are linear in the background distribution, so the weighted background
+    # is handled exactly by a weighted sum of single-centre explanations
+    bg = kshap_background()
+    weights = np.asarray(bg.weights) / np.sum(bg.weights)
+    interventional = sum(
+        w * fail_class(shap.TreeExplainer(rf, data=centre[None, :],
+                                          feature_perturbation="interventional")
+                       .shap_values(X, check_additivity=False))
+        for w, centre in zip(weights, bg.data))
     # linear SHAP on the logit scale: phi_j = beta_j * z_j (training mean is 0 after scaling)
     scaler, lr = [step for _, step in S.models["logistic_regression"].steps]
     phi = scaler.transform(X) * lr.coef_[0]
-    return {"random_forest": {c: top_k_names(sv[i]) for i, c in enumerate(chips)},
+    return {"random_forest": {c: top_k_names(path[i]) for i, c in enumerate(chips)},
+            "random_forest_interventional": {c: top_k_names(interventional[i])
+                                             for i, c in enumerate(chips)},
             "logistic_regression": {c: top_k_names(phi[i]) for i, c in enumerate(chips)}}
 
 
@@ -110,9 +143,8 @@ def _kernel_shap_job(job):
     chip, seed = job
     S = get_setup()
     rf = S.models["random_forest"]
-    background = shap.kmeans(S.X_tr.values, 10)
     np.random.seed(seed)
-    explainer = shap.KernelExplainer(lambda X: rf.predict_proba(X)[:, 1], background)
+    explainer = shap.KernelExplainer(lambda X: rf.predict_proba(X)[:, 1], kshap_background())
     phi = explainer.shap_values(S.X_te.values[chip], nsamples=KSHAP_NSAMPLES,
                                 l1_reg=False, silent=True)
     return chip, seed, top_k_names(np.asarray(phi).ravel())
@@ -120,7 +152,7 @@ def _kernel_shap_job(job):
 
 def kernel_shap_tops(chips):
     """KernelSHAP top-5 for the random forest: {chip: {seed: [sensors]}}."""
-    get_setup()   # train before the worker pool starts, so workers inherit it
+    kshap_background()   # train + summarise before the pool starts, so workers inherit it
     jobs = [(c, s) for c in chips for s in KSHAP_SEEDS]
     t0 = time.time()
     with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
@@ -137,8 +169,13 @@ def stability_of(per_chip_tops):
     J = [mean_pairwise_jaccard(t) for t in per_chip_tops]
     A = [top1_agreement(first_items(t)) for t in per_chip_tops]
     M = np.array([len(set(first_items(t))) for t in per_chip_tops])
-    return dict(J=float(np.mean(J)), A=float(np.mean(A)), M=float(np.mean(M)),
+    return dict(J=float(np.mean(J)), J_ci95=bootstrap_ci(J), A=float(np.mean(A)),
+                A_ci95=bootstrap_ci(A), M=float(np.mean(M)),
                 share_top1_changes=float(np.mean(M > 1)))
+
+
+def mean_overlap(per_chip_values):
+    return dict(J=float(np.mean(per_chip_values)), J_ci95=bootstrap_ci(per_chip_values))
 
 
 def shap_analysis(exact, kshap, runs):
@@ -152,15 +189,22 @@ def shap_analysis(exact, kshap, runs):
             same_top1.append(np.mean([t[0] == s_top[0] for t in gc.top]))
             shap_top1_in_lime.append(np.mean([s_top[0] in t for t in gc.top]))
         res[f"LIME_vs_exactSHAP_{model}"] = dict(
-            J=float(np.mean(J)), same_top1=float(np.mean(same_top1)),
+            **mean_overlap(J), same_top1=float(np.mean(same_top1)),
             shap_top1_in_lime_top5=float(np.mean(shap_top1_in_lime)))
     # (b) KernelSHAP stability across seeds (RF), and its agreement with TreeSHAP
     kshap_tops = {chip: [d[s] for s in sorted(d)] for chip, d in kshap.items()}
     res["KernelSHAP_RF_stability"] = dict(**stability_of(list(kshap_tops.values())),
                                           nsamples=KSHAP_NSAMPLES, seeds=len(KSHAP_SEEDS))
-    res["KernelSHAP_vs_TreeSHAP_RF"] = dict(J=float(np.mean(
-        [np.mean([jaccard(t, exact["random_forest"][chip]) for t in tops])
-         for chip, tops in kshap_tops.items()])))
+    def vs_exact(key):
+        return mean_overlap([np.mean([jaccard(t, exact[key][chip]) for t in tops])
+                             for chip, tops in kshap_tops.items()])
+    # fair accuracy check: same value function and same background
+    res["KernelSHAP_vs_interventionalTreeSHAP_RF"] = vs_exact("random_forest_interventional")
+    res["KernelSHAP_vs_pathTreeSHAP_RF"] = vs_exact("random_forest")
+    # how much the two exact definitions disagree on their own
+    res["pathTreeSHAP_vs_interventionalTreeSHAP_RF"] = mean_overlap(
+        [jaccard(exact["random_forest"][c], exact["random_forest_interventional"][c])
+         for c in kshap_tops])
     # (c) LIME RF stability over the same number of seeds, for a fair comparison
     lime = runs[(runs.model == "random_forest") & (runs.seed < len(KSHAP_SEEDS))]
     res["LIME_RF_stability_5seeds"] = stability_of([list(gc.top) for _, gc in lime.groupby("chip")])
@@ -172,16 +216,26 @@ def bar_label(ax, x, v):
     ax.text(x, v + 0.02, f"{v:.2f}", ha="center", fontsize=8)
 
 
+def ci_err(entries):
+    """Matplotlib yerr (2 x n) from dicts holding a value and its 95% interval."""
+    return np.array([[v - lo, hi - v] for v, (lo, hi) in entries]).T
+
+
 def fig_grouped_sensors(gres, plt):
-    """Sensor-level vs group-level stability, with the chance level."""
+    """Sensor-level vs group-level stability (95% intervals over chips), with chance."""
     labels = ["single\nsensors"] + [f"groups\n|r|≥{t}" for t in THRESHOLDS]
     x = np.arange(len(labels))
     fig, ax = plt.subplots(figsize=(6.4, 3.2))
     for model, dx in [("random_forest", -0.2), ("logistic_regression", 0.2)]:
-        vals = [gres[str(THRESHOLDS[0])]["models"][model]["J_sensor"]] + \
-               [gres[str(t)]["models"][model]["J_group"] for t in THRESHOLDS]
-        ax.bar(x + dx, vals, width=0.38, color=MODEL_COLORS[model], label=NICE_NAMES[model])
-    chance = [CHANCE_J_SENSOR] + [gres[str(t)]["chance_J_group"] for t in THRESHOLDS]
+        entries = [(gres[str(t)]["models"][model]["J_group"],
+                    gres[str(t)]["models"][model]["J_group_ci95"]) for t in THRESHOLDS]
+        J_sensor = gres[str(THRESHOLDS[0])]["models"][model]["J_sensor"]
+        vals = [J_sensor] + [v for v, _ in entries]
+        err = np.hstack([[[0], [0]], ci_err(entries)])
+        ax.bar(x + dx, vals, width=0.38, color=MODEL_COLORS[model], label=NICE_NAMES[model],
+               yerr=err, error_kw=dict(ecolor=GREY, lw=1, capsize=2))
+    chance = [gres[str(THRESHOLDS[0])]["chance_J_sensor"]] + \
+             [gres[str(t)]["chance_J_group"] for t in THRESHOLDS]
     ax.plot(x, chance, "_", color=GREY, ms=28, mew=2.5, label="random guessing")
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
@@ -193,15 +247,20 @@ def fig_grouped_sensors(gres, plt):
 
 
 def fig_lime_vs_shap(sres, plt):
-    """Left: LIME vs KernelSHAP stability (RF, 5 seeds). Right: LIME-SHAP agreement."""
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.0))
+    """Left: LIME vs KernelSHAP stability (RF, 5 seeds). Right: agreement between methods."""
+    err_style = dict(ecolor=GREY, lw=1, capsize=2)
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.0), gridspec_kw=dict(width_ratios=[1, 1.4]))
     L, KS = sres["LIME_RF_stability_5seeds"], sres["KernelSHAP_RF_stability"]
     ax = axes[0]
     for i, key in enumerate(["J", "A"]):
-        h_lime = ax.bar(i - 0.2, L[key], 0.38, color=NAVY)
-        h_kshap = ax.bar(i + 0.2, KS[key], 0.38, color=PINK)
-        bar_label(ax, i - 0.2, L[key])
-        bar_label(ax, i + 0.2, KS[key])
+        for dx, d, color in [(-0.2, L, NAVY), (0.2, KS, PINK)]:
+            h = ax.bar(i + dx, d[key], 0.38, color=color,
+                       yerr=ci_err([(d[key], d[f"{key}_ci95"])]), error_kw=err_style)
+            ax.text(i + dx, d[f"{key}_ci95"][1] + 0.02, f"{d[key]:.2f}", ha="center", fontsize=8)
+            if color == NAVY:
+                h_lime = h
+            else:
+                h_kshap = h
     ax.set_xticks([0, 1])
     ax.set_xticklabels(["top-5 overlap", "#1 agreement"])
     ax.set_ylim(0, 1.3)                       # headroom for the legend
@@ -211,15 +270,17 @@ def fig_lime_vs_shap(sres, plt):
               loc="upper left", ncol=2)
 
     ax = axes[1]
-    bars = [("LIME vs\nTreeSHAP (RF)", sres["LIME_vs_exactSHAP_random_forest"]["J"], NAVY),
-            ("LIME vs\nlinear SHAP (LR)", sres["LIME_vs_exactSHAP_logistic_regression"]["J"], SOFT_BLUE),
-            ("KernelSHAP vs\nTreeSHAP (RF)", sres["KernelSHAP_vs_TreeSHAP_RF"]["J"], PINK)]
-    for i, (_, v, color) in enumerate(bars):
-        ax.bar(i, v, 0.55, color=color)
-        bar_label(ax, i, v)
+    bars = [("LIME vs\nTreeSHAP\n(RF)", sres["LIME_vs_exactSHAP_random_forest"], NAVY),
+            ("LIME vs\nlinear SHAP\n(LR)", sres["LIME_vs_exactSHAP_logistic_regression"], SOFT_BLUE),
+            ("KernelSHAP vs\nexact target\n(RF)", sres["KernelSHAP_vs_interventionalTreeSHAP_RF"], PINK),
+            ("two exact\nSHAP versions\n(RF)", sres["pathTreeSHAP_vs_interventionalTreeSHAP_RF"], GREY)]
+    for i, (_, d, color) in enumerate(bars):
+        ax.bar(i, d["J"], 0.55, color=color, yerr=ci_err([(d["J"], d["J_ci95"])]),
+               error_kw=err_style)
+        ax.text(i, d["J_ci95"][1] + 0.02, f"{d['J']:.2f}", ha="center", fontsize=8)
     ax.set_xticks(range(len(bars)))
     ax.set_xticklabels([name for name, _, _ in bars], fontsize=8)
-    ax.set_ylim(0, 1.1)
+    ax.set_ylim(0, 1.15)
     ax.set_title("Do the methods agree? (top-5 overlap)", fontsize=10, loc="left")
     fig.tight_layout()
     savefig(fig, "fig7_lime_vs_shap.png", dpi=200)

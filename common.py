@@ -14,8 +14,8 @@ import pandas as pd
 # ------------------------------------------------------------------ paths
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
-RESULTS = os.path.join(HERE, "results")
-FIGURES = os.path.join(HERE, "figures")
+RESULTS = os.environ.get("RESULTS_DIR", os.path.join(HERE, "results"))
+FIGURES = os.environ.get("FIGURES_DIR", os.path.join(HERE, "figures"))
 
 # ------------------------------------------------------------------ settings
 TOP_K = 5              # number of sensors in each explanation
@@ -61,22 +61,32 @@ def savefig(fig, name, **kwargs):
 
 
 # ------------------------------------------------------------------ data
-def load_secom():
-    """SECOM sensors (cleaned) and labels (1 = FAIL, 0 = PASS)."""
+def load_raw():
+    """Raw SECOM sensors (590 columns, with gaps) and labels (1 = FAIL, 0 = PASS)."""
     X = pd.read_csv(os.path.join(DATA, "secom.data"), sep=r"\s+", header=None)
     X.columns = [f"sensor_{i}" for i in range(X.shape[1])]
     y = pd.read_csv(os.path.join(DATA, "secom_labels.data"), sep=" ",
                     header=None, usecols=[0])[0]
-    y = (y == 1).astype(int).values
-    X = X.loc[:, X.isna().mean() < 0.5]   # drop sensors missing in >= half the chips
-    X = X.fillna(X.median())              # fill remaining gaps with the median
-    X = X.loc[:, X.std() > 1e-8]          # drop sensors that never change
-    return X, y
+    return X, (y == 1).astype(int).values
 
 
 def split(X, y):
     from sklearn.model_selection import train_test_split
     return train_test_split(X, y, test_size=TEST_SIZE, stratify=y, random_state=SPLIT_SEED)
+
+
+def clean(X_tr, X_te):
+    """Cleaning rules learned on the training chips only, then applied to both sets.
+
+    Drops sensors missing in >= half the training chips, fills the remaining gaps with
+    the training median, and drops sensors that never change in the training chips.
+    Deciding these on all chips would let the test set leak into the pipeline.
+    """
+    keep = X_tr.columns[X_tr.isna().mean() < 0.5]
+    median = X_tr[keep].median()
+    X_tr, X_te = X_tr[keep].fillna(median), X_te[keep].fillna(median)
+    keep = X_tr.columns[X_tr.std() > 1e-8]
+    return X_tr[keep], X_te[keep]
 
 
 def build_models():
@@ -107,9 +117,10 @@ class Setup:
     """Data split, fitted models and chips to explain."""
 
     def __init__(self, n_chips):
-        self.X, self.y = load_secom()
-        self.X_tr, self.X_te, self.y_tr, self.y_te = split(self.X, self.y)
-        self.features = list(self.X.columns)
+        X_raw, self.y = load_raw()
+        X_tr, X_te, self.y_tr, self.y_te = split(X_raw, self.y)
+        self.X_tr, self.X_te = clean(X_tr, X_te)
+        self.features = list(self.X_tr.columns)
         self.models = build_models()
         for model in self.models.values():
             model.fit(self.X_tr.values, self.y_tr)
@@ -126,7 +137,7 @@ def get_setup(n_chips=None):
 
 def test_labels():
     """Test-set labels only (no model training)."""
-    X, y = load_secom()
+    X, y = load_raw()
     return split(X, y)[3]
 
 
@@ -159,6 +170,23 @@ def stability_scores(tops):
     firsts = [t[0] for t in tops]
     return dict(jaccard=mean_pairwise_jaccard(tops), top1_agree=top1_agreement(firsts),
                 n_distinct_top1=len(set(firsts)))
+
+
+def chance_jaccard(n_features, k=TOP_K):
+    """Expected overlap J of two random top-k sets out of n_features (exact, hypergeometric)."""
+    from scipy.stats import hypergeom
+    shared = np.arange(k + 1)
+    p = hypergeom(n_features, k, k).pmf(shared)
+    return float(np.sum(p * shared / (2 * k - shared)))
+
+
+def bootstrap_ci(values, n_boot=5000, level=0.95, seed=0):
+    """Percentile bootstrap interval for the mean (resampling chips)."""
+    values = np.asarray(values, dtype=float)
+    rng = np.random.RandomState(seed)
+    means = values[rng.randint(0, len(values), (n_boot, len(values)))].mean(axis=1)
+    tail = (1 - level) / 2 * 100
+    return [float(np.percentile(means, tail)), float(np.percentile(means, 100 - tail))]
 
 
 def aggregate(tops, k=TOP_K):

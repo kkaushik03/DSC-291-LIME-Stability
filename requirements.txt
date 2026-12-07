@@ -1,7 +1,9 @@
-scikit-learn
-pandas
-numpy
-scipy
-matplotlib
-lime
-shap
+# Versions used for the results in results/ (Python 3.13). Other versions can change
+# random streams inside LIME/SHAP/scikit-learn and therefore the exact numbers.
+lime==0.2.0.1
+matplotlib==3.11.2
+numpy==2.5.5
+pandas==3.1.1
+scikit-learn==1.9.1
+scipy==1.18.1
+shap==0.54.1
