@@ -16,7 +16,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from common import (GREY, INK, MODEL_COLORS, NICE_NAMES, RESULTS, aggregate, bootstrap_ci,
+from common import (GREY, MODEL_COLORS, NICE_NAMES, RESULTS, aggregate, bootstrap_ci,
                     jaccard, load_lime_runs, pyplot, savefig, test_labels)
 
 RUNS_COMBINED = [1, 2, 3, 5]
@@ -91,7 +91,7 @@ def fig_aggregation(agg, baseline):
                         alpha=1 if style == "-o" else 0.8)
         last = agg[model][max(agg[model])]["J"]
         dy = 0.04 if model == "random_forest" else -0.04      # keep the labels apart
-        ax.text(5.35, last + dy, NICE_NAMES[model], color=INK, va="center", fontsize=9)
+        ax.text(5.35, last + dy, NICE_NAMES[model], color=color, va="center", fontsize=9)
     ax.plot([], [], "-o", color=GREY, label="m runs combined")
     ax.plot([], [], "--s", color=GREY, label="one run, m × 5000 samples")
     ax.legend(frameon=False, fontsize=8, loc="lower right")

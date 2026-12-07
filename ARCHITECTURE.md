@@ -13,7 +13,7 @@ common.py ── load raw data, train/test split, clean (rules learned on train 
       │
       ▼
 run_experiments.py ──► results/all_runs.csv            (every LIME run: chip, seed, settings, top-5, R²)
-   (~60-80 min)        results/A_seeds.csv ... E_equal_compute.csv   (per-chip stability scores)
+   (~75 min)           results/A_seeds.csv ... E_equal_compute.csv   (per-chip stability scores)
                        results/summary.json            (averages + 95% intervals)
       │
       ├──► make_figures.py ─────────► figures/fig1-fig4
