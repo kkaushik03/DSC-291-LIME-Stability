@@ -4,3 +4,5 @@ Data: 1567 chips, 450 usable sensors, 104 fails (6.6%)
 Explaining 20 test chips (10 FAIL), top-5 sensors
 
   A seeds: 400 LIME runs in 534s
+  B samples: 500 LIME runs in 614s
+  C width: 400 LIME runs in 540s
