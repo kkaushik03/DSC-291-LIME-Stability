@@ -1,0 +1,26 @@
+{
+  "source": "Khushi's MacBook run (pasted from terminal output)",
+  "model_performance": {
+    "random_forest": {"test_auc": 0.6920087976539588, "balanced_acc": 0.5},
+    "logistic_regression": {"test_auc": 0.6540322580645161, "balanced_acc": 0.5726539589442815}
+  },
+  "A_seeds": {
+    "logistic_regression": {"jaccard": 0.4396384479717813, "top1_agree": 0.6550000000000001, "n_distinct_top1": 3.5, "r2": 0.06952515195261845},
+    "random_forest": {"jaccard": 0.4271164021164021, "top1_agree": 0.9099999999999998, "n_distinct_top1": 1.5, "r2": 0.05003873516291028}
+  },
+  "A_share_chips_top1_changes": {"logistic_regression": 0.85, "random_forest": 0.25},
+  "B_samples": {
+    "500": {"jaccard": 0.08047619047619048, "top1_agree": 0.51, "r2": 0.10704632727344857},
+    "1000": {"jaccard": 0.13158730158730156, "top1_agree": 0.69, "r2": 0.07462823658024412},
+    "2500": {"jaccard": 0.30196428571428574, "top1_agree": 0.78, "r2": 0.057237934680306725},
+    "5000": {"jaccard": 0.42509920634920634, "top1_agree": 0.9099999999999998, "r2": 0.05205545111473704},
+    "10000": {"jaccard": 0.550297619047619, "top1_agree": 0.9199999999999999, "r2": 0.046032742057830776}
+  },
+  "C_width": {
+    "0.25": {"jaccard": 0.4393253968253969, "top1_agree": 0.7899999999999999, "r2": 0.294683315376045},
+    "0.5": {"jaccard": 0.4392261904761904, "top1_agree": 0.9, "r2": 0.054305295017241906},
+    "1.0": {"jaccard": 0.42509920634920634, "top1_agree": 0.9099999999999998, "r2": 0.05205545111473704},
+    "2.0": {"jaccard": 0.4257936507936508, "top1_agree": 0.9099999999999998, "r2": 0.05191396385031978}
+  },
+  "D_across_widths": {"jaccard": 0.6481481481481481, "top1_agree": 0.8, "n_distinct_top1": 1.8}
+}

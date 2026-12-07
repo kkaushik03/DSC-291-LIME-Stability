@@ -1,0 +1,105 @@
+{
+  "grouped_sensors": {
+    "0.9": {
+      "n_groups": 253,
+      "largest_group": 6,
+      "singletons": 141,
+      "chance_J_group": 0.01452420634920635,
+      "models": {
+        "logistic_regression": {
+          "J_sensor": 0.4396384479717813,
+          "J_group": 0.46270679012345683,
+          "A_group": 0.6700000000000002
+        },
+        "random_forest": {
+          "J_sensor": 0.41720458553791884,
+          "J_group": 0.47175352733686077,
+          "A_group": 0.9299999999999999
+        }
+      }
+    },
+    "0.8": {
+      "n_groups": 232,
+      "largest_group": 8,
+      "singletons": 120,
+      "chance_J_group": 0.016323809523809525,
+      "models": {
+        "logistic_regression": {
+          "J_sensor": 0.4396384479717813,
+          "J_group": 0.46566093474426806,
+          "A_group": 0.6700000000000002
+        },
+        "random_forest": {
+          "J_sensor": 0.41720458553791884,
+          "J_group": 0.4796521164021164,
+          "A_group": 0.9299999999999999
+        }
+      }
+    },
+    "0.7": {
+      "n_groups": 222,
+      "largest_group": 9,
+      "singletons": 111,
+      "chance_J_group": 0.017567559523809523,
+      "models": {
+        "logistic_regression": {
+          "J_sensor": 0.4396384479717813,
+          "J_group": 0.466123897707231,
+          "A_group": 0.6700000000000002
+        },
+        "random_forest": {
+          "J_sensor": 0.41720458553791884,
+          "J_group": 0.4796521164021164,
+          "A_group": 0.9299999999999999
+        }
+      }
+    },
+    "0.5": {
+      "n_groups": 187,
+      "largest_group": 13,
+      "singletons": 83,
+      "chance_J_group": 0.023375099206349205,
+      "models": {
+        "logistic_regression": {
+          "J_sensor": 0.4396384479717813,
+          "J_group": 0.466123897707231,
+          "A_group": 0.6700000000000002
+        },
+        "random_forest": {
+          "J_sensor": 0.41720458553791884,
+          "J_group": 0.4895123456790125,
+          "A_group": 0.9299999999999999
+        }
+      }
+    }
+  },
+  "shap": {
+    "LIME_vs_exactSHAP_logistic_regression": {
+      "J": 0.1937896825396825,
+      "same_top1": 0.19,
+      "shap_top1_in_lime_top5": 0.55
+    },
+    "LIME_vs_exactSHAP_random_forest": {
+      "J": 0.20547619047619045,
+      "same_top1": 0.375,
+      "shap_top1_in_lime_top5": 0.635
+    },
+    "KernelSHAP_RF_stability": {
+      "J": 0.8611904761904763,
+      "A": 0.9700000000000001,
+      "M": 1.1,
+      "share_top1_changes": 0.1,
+      "nsamples": 5000,
+      "seeds": 5
+    },
+    "KernelSHAP_vs_TreeSHAP_RF": {
+      "J": 0.3651587301587302
+    },
+    "LIME_RF_stability_5seeds": {
+      "J": 0.41021825396825395,
+      "A": 0.9,
+      "M": 1.4,
+      "share_top1_changes": 0.25
+    }
+  }
+}
