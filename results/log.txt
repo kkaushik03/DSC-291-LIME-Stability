@@ -3,3 +3,4 @@ Data: 1567 chips, 450 usable sensors, 104 fails (6.6%)
   logistic_regression: AUC=0.657 [0.566 0.75 ]  balanced acc=0.574
 Explaining 20 test chips (10 FAIL), top-5 sensors
 
+  A seeds: 400 LIME runs in 534s
