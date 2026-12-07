@@ -22,9 +22,6 @@ run_experiments.py ──► results/all_runs.csv            (every LIME run: ch
       │       (seconds)
       └──► stability_extensions.py ─► results/extensions_summary.json, figures/fig6-fig7
               (~6 min, KernelSHAP)
-                                              │
-                                              ▼
-                                  paper/icml/  (figures copied in, main.tex → main.pdf)
 ```
 
 `run_experiments.py` is the only slow step that runs LIME. The other three scripts read its saved runs. `stability_extensions.py` also runs SHAP.
@@ -35,7 +32,7 @@ run_experiments.py ──► results/all_runs.csv            (every LIME run: ch
 |---|---|
 | `common.py` | Shared code: paths, settings (`TOP_K = 5`), data loading, the train/test split, cleaning learned on the training chips only (590 → 450 sensors), the two models, chip selection, the stability metrics, the chance level, bootstrap intervals and the chart styles. `get_setup()` trains the models once per process and caches them, so importing a module doesn't trigger training. |
 | `run_experiments.py` | `explain(job)` runs LIME once. `run_grid()` runs many LIME jobs in parallel processes. `per_chip()` turns the runs into per-chip stability scores. `main()` runs experiments A–E and writes `results/`, including test AUC with a bootstrap interval. |
-| `make_figures.py` | Figures 1–4. `--summary results/summary_mac.json` draws Figures 1–3 from a saved summary. The paper uses this to show the Mac run. |
+| `make_figures.py` | Figures 1–4. `--summary results/summary_mac.json` draws Figures 1–3 from a saved summary. |
 | `extra_analysis.py` | Combines m LIME runs into one answer and compares it with one run that has m × 5,000 samples, which costs the same (Figure 5). Also writes the per-chip spread and the FAIL vs PASS comparison (true labels). |
 | `stability_extensions.py` | Measures stability on grouped "twin" sensors (Figure 6) and compares LIME with TreeSHAP, linear SHAP and KernelSHAP (Figure 7). `--figures-only` redraws the figures from the saved JSON. |
 
@@ -53,7 +50,7 @@ run_experiments.py ──► results/all_runs.csv            (every LIME run: ch
 | Function | Meaning |
 |---|---|
 | `jaccard(a, b)` | Overlap of two top-5 lists: 1 = same sensors, 0 = no sensors in common |
-| `mean_pairwise_jaccard(lists)` | Average overlap over every pair of runs for one chip (**J** in the paper) |
+| `mean_pairwise_jaccard(lists)` | Average overlap over every pair of runs for one chip (**J**) |
 | `top1_agreement(firsts)` | Share of runs whose #1 sensor is the most common #1 (**A**) |
 | `stability_scores(tops)` | J, A and the number of different #1 sensors (**M**) for one chip |
 | `aggregate(tops)` | Merges several runs: sensors picked most often come first, ties are broken by average rank |
@@ -80,7 +77,7 @@ LIME's `r2` is its own score: the weighted R² of its surrogate on the same pert
 - `N_CHIPS=4 python run_experiments.py` does a quick test run. `KSHAP_NSAMPLES` changes the KernelSHAP budget. `RESULTS_DIR` and `FIGURES_DIR` send outputs somewhere else, for example for a test run.
 - No warnings are silenced globally.
 - Parallel workers rebuild the same setup or inherit it, so the results don't depend on how many CPU cores you have.
-- `results/summary_mac.json` comes from the author's MacBook run of the earlier code version (446 sensors, cleaning on all chips). The submitted paper's Figures 1–3 use it. Everything in `results/` and `figures/` now comes from the current code.
+- `results/summary_mac.json` comes from the author's MacBook run of the earlier code version (446 sensors, cleaning on all chips). It is kept for reference. Everything in `results/` and `figures/` now comes from the current code.
 
 ## Known limitations (not changed in code)
 
@@ -89,6 +86,3 @@ LIME's `r2` is its own score: the weighted R² of its surrogate on the same pert
 - Top-5 lists rank sensors by absolute weight, so the sign (toward FAIL or PASS) is ignored.
 - LIME (logistic regression) explains a probability, while linear SHAP explains log-odds.
 
-## Paper
-
-`paper/icml/main.tex` is the submitted ICML paper. Its numbers come from the earlier code version, before the audit fixes. The figures in `figures/` are newer and are not copied into `paper/icml/`. `paper/main.tex` and `paper/main_icml_before_simplify.tex` are older drafts.

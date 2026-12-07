@@ -61,7 +61,7 @@ python make_figures.py           # Figures 1-4 (seconds)
 python extra_analysis.py         # combining runs + per-chip spread, Figure 5 (seconds)
 python stability_extensions.py   # grouped sensors + SHAP comparison, Figures 6-7 (~6 min)
 ```
-To draw Figures 1-3 from a saved summary instead (e.g. the Mac run used in the paper):
+To draw Figures 1-3 from a saved summary instead (e.g. the earlier Mac run):
 `python make_figures.py --summary results/summary_mac.json`
 
 To redraw Figures 6-7 without re-running SHAP: `python stability_extensions.py --figures-only`.
@@ -69,6 +69,3 @@ For a quick test of the whole pipeline: `N_CHIPS=4 python run_experiments.py`.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together.
 
-The final paper (ICML format) is in `paper/icml/` (`main.tex`, `main.pdf`).
-`paper/icml_overleaf.zip` can be uploaded directly to Overleaf.
-Older drafts: `paper/main.tex` (first article-style draft) and `paper/main_icml_before_simplify.tex`.
