@@ -55,6 +55,7 @@ def pyplot(style="wide"):
 
 
 def savefig(fig, name, **kwargs):
+    """Save a figure into figures/ (or FIGURES_DIR) and print where it went."""
     path = os.path.join(FIGURES, name)
     fig.savefig(path, **kwargs)
     print("saved", os.path.relpath(path, HERE))
@@ -71,6 +72,7 @@ def load_raw():
 
 
 def split(X, y):
+    """70/30 train/test split, stratified so both sets keep the 6.6% fail rate."""
     from sklearn.model_selection import train_test_split
     return train_test_split(X, y, test_size=TEST_SIZE, stratify=y, random_state=SPLIT_SEED)
 
@@ -90,6 +92,11 @@ def clean(X_tr, X_te):
 
 
 def build_models():
+    """The two (unfitted) models we explain.
+
+    Class weights compensate for the 14:1 PASS/FAIL imbalance. The logistic regression is
+    strongly regularised (C=0.01) because 450 correlated sensors would otherwise overfit.
+    """
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
@@ -157,6 +164,7 @@ def jaccard(a, b):
 
 
 def mean_pairwise_jaccard(lists):
+    """Average Jaccard over every pair of runs for one chip (the stability score J)."""
     return float(np.mean([jaccard(a, b) for a, b in itertools.combinations(lists, 2)]))
 
 

@@ -9,7 +9,7 @@ Two extensions to the LIME stability study (run after run_experiments.py, ~6 min
        - TreeSHAP / linear SHAP (exact, no randomness): do LIME and SHAP agree?
        - KernelSHAP (sampling-based, like LIME):        is SHAP more stable?
 
-     SHAP has two "exact" versions for trees (Lundberg & Lee). Path-dependent TreeSHAP
+     SHAP has two "exact" versions for trees (Lundberg et al. 2020). Path-dependent TreeSHAP
      follows the trees' own training splits; interventional SHAP averages over a
      background data set. KernelSHAP estimates the interventional version, so its
      accuracy is checked against interventional TreeSHAP on the *same* weighted k-means
@@ -43,6 +43,7 @@ SUMMARY_FILE = os.path.join(RESULTS, "extensions_summary.json")
 
 
 def first_items(tops):
+    """The #1 sensor of each top-K list."""
     return [t[0] for t in tops]
 
 
@@ -61,6 +62,10 @@ def sensor_groups():
 
 
 def group_analysis(groups, runs):
+    """Stability when correlated sensors count as one: map each sensor to its group, then
+    recompute J and A. The chance level is simulated because groups have unequal sizes,
+    so the closed-form hypergeometric value no longer applies.
+    """
     features = get_setup().features
     rng = np.random.RandomState(0)
     res = {}
@@ -92,6 +97,7 @@ def group_analysis(groups, runs):
 
 # ------------------------------------------------------------------ 2. SHAP
 def top_k_names(values):
+    """Names of the TOP_K sensors with the largest absolute attribution."""
     features = get_setup().features
     return [features[j] for j in np.argsort(-np.abs(values))[:TOP_K]]
 
@@ -104,6 +110,8 @@ def kshap_background():
 
 
 def fail_class(sv):
+    """SHAP values for the FAIL class; shap returns a list, a 3-D array or a 2-D array
+    depending on the explainer and version."""
     return sv[1] if isinstance(sv, list) else (sv[..., 1] if sv.ndim == 3 else sv)
 
 
@@ -139,6 +147,7 @@ def exact_shap_tops(chips):
 
 
 def _kernel_shap_job(job):
+    """One KernelSHAP run (random forest) for one (chip, seed); returns its top-K sensors."""
     import shap
     chip, seed = job
     S = get_setup()
@@ -175,10 +184,13 @@ def stability_of(per_chip_tops):
 
 
 def mean_overlap(per_chip_values):
+    """Mean of per-chip overlaps with a bootstrap interval over chips."""
     return dict(J=float(np.mean(per_chip_values)), J_ci95=bootstrap_ci(per_chip_values))
 
 
 def shap_analysis(exact, kshap, runs):
+    """Compare LIME with exact SHAP, KernelSHAP with its exact target, and the two exact
+    TreeSHAP definitions with each other."""
     res = {}
     # (a) does LIME agree with exact SHAP?
     for model, gm in runs.groupby("model"):
@@ -213,6 +225,7 @@ def shap_analysis(exact, kshap, runs):
 
 # ------------------------------------------------------------------ figures
 def bar_label(ax, x, v):
+    """Write a bar's value just above it."""
     ax.text(x, v + 0.02, f"{v:.2f}", ha="center", fontsize=8)
 
 

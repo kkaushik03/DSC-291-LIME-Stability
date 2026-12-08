@@ -32,7 +32,8 @@ run_experiments.py ──► results/all_runs.csv            (every LIME run: ch
 |---|---|
 | `common.py` | Shared code: paths, settings (`TOP_K = 5`), data loading, the train/test split, cleaning learned on the training chips only (590 → 450 sensors), the two models, chip selection, the stability metrics, the chance level, bootstrap intervals and the chart styles. `get_setup()` trains the models once per process and caches them, so importing a module doesn't trigger training. |
 | `run_experiments.py` | `explain(job)` runs LIME once. `run_grid()` runs many LIME jobs in parallel processes. `per_chip()` turns the runs into per-chip stability scores. `main()` runs experiments A–E and writes `results/`, including test AUC with a bootstrap interval. |
-| `make_figures.py` | Figures 1–4. `--summary results/summary_mac.json` draws Figures 1–3 from a saved summary. |
+| `make_figures.py` | Figures 1–4 from the experiment tables in `results/`. |
+| `tests/` | Quick checks of the data pipeline, the metrics and one saved LIME run (`python tests/test_pipeline.py` or `pytest tests/`). |
 | `extra_analysis.py` | Combines m LIME runs into one answer and compares it with one run that has m × 5,000 samples, which costs the same (Figure 5). Also writes the per-chip spread and the FAIL vs PASS comparison (true labels). |
 | `stability_extensions.py` | Measures stability on grouped "twin" sensors (Figure 6) and compares LIME with TreeSHAP, linear SHAP and KernelSHAP (Figure 7). `--figures-only` redraws the figures from the saved JSON. |
 
@@ -77,7 +78,7 @@ LIME's `r2` is its own score: the weighted R² of its surrogate on the same pert
 - `N_CHIPS=4 python run_experiments.py` does a quick test run. `KSHAP_NSAMPLES` changes the KernelSHAP budget. `RESULTS_DIR` and `FIGURES_DIR` send outputs somewhere else, for example for a test run.
 - No warnings are silenced globally.
 - Parallel workers rebuild the same setup or inherit it, so the results don't depend on how many CPU cores you have.
-- `results/summary_mac.json` comes from the author's MacBook run of the earlier code version (446 sensors, cleaning on all chips). It is kept for reference. Everything in `results/` and `figures/` now comes from the current code.
+- Everything in `results/` and `figures/` comes from the current code.
 
 ## Known limitations (not changed in code)
 

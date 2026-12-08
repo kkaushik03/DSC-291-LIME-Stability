@@ -96,11 +96,9 @@ python make_figures.py           # Figures 1-4 (seconds)
 python extra_analysis.py         # combining runs + per-chip spread, Figure 5 (seconds)
 python stability_extensions.py   # grouped sensors + SHAP comparison, Figures 6-7 (~3 min)
 ```
-To draw Figures 1-3 from a saved summary instead (e.g. the earlier Mac run):
-`python make_figures.py --summary results/summary_mac.json`
-
 To redraw Figures 6-7 without re-running SHAP: `python stability_extensions.py --figures-only`.
 For a quick test of the whole pipeline: `N_CHIPS=4 python run_experiments.py`.
+To run the checks: `python tests/test_pipeline.py` (or `pytest tests/`, about 15 s).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together.
 

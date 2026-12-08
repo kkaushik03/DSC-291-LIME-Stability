@@ -39,6 +39,7 @@ RUNS_COMBINED = [2, 3, 5]            # E uses m x DEFAULT_SAMPLES samples in one
 
 
 def default_kernel_width(n_features):
+    """LIME's default kernel width for tabular data, 0.75 * sqrt(number of features)."""
     return np.sqrt(n_features) * 0.75   # LIME's own default
 
 
@@ -60,6 +61,10 @@ def explain(job):
 
 
 def run_grid(jobs, label):
+    """Run many LIME jobs in parallel processes and return one row per run.
+
+    Each job carries its own seed, so the result does not depend on the number of cores.
+    """
     t0 = time.time()
     with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
         rows = list(pool.map(explain, jobs, chunksize=4))
@@ -88,6 +93,11 @@ def auc_ci(y, p, n_boot=2000, seed=0):
 
 
 def model_performance(S):
+    """Test AUC (with a bootstrap interval) and balanced accuracy for each model.
+
+    AUC is the main number because SECOM is heavily imbalanced: plain accuracy would
+    reward a model that predicts PASS for every chip.
+    """
     from sklearn.metrics import balanced_accuracy_score, roc_auc_score
     perf = {}
     for name, model in S.models.items():

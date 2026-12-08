@@ -37,6 +37,8 @@ def aggregation_stability(runs):
             vals = []
             for _, gc in g.groupby("chip"):
                 tops = list(gc.sort_values("seed").top)
+                # disjoint seed groups, so two merged answers never share a LIME run
+                # (sharing runs would make them agree for free)
                 merged = [aggregate(tops[i:i + m]) for i in range(0, len(tops) - m + 1, m)]
                 vals.append(np.mean([jaccard(a, b) for a, b in itertools.combinations(merged, 2)]))
             n_groups = N_SEEDS_A // m
@@ -60,6 +62,7 @@ def equal_compute_baseline():
 
 
 def per_chip_spread():
+    """How much stability varies between chips, and FAIL vs PASS chips (true labels)."""
     A = pd.read_csv(os.path.join(RESULTS, "A_seeds.csv"))
     A["label"] = np.where(test_labels()[A.chip.values] == 1, "FAIL", "PASS")
     out = {}

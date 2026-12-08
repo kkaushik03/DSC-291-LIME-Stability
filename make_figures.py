@@ -1,46 +1,27 @@
 """
 Figures 1-4 from the results of run_experiments.py (takes seconds).
 
-  python make_figures.py                                    # use results/*.csv
-  python make_figures.py --summary results/summary_mac.json # Figures 1-3 from a saved summary
+  python make_figures.py
 
-The --summary option draws Figures 1-3 from another machine's summary.json (the paper
-uses the Mac run). Figure 4 always comes from results/all_runs.csv.
-Error bars / bands are 95% bootstrap intervals over chips (none when drawn from a summary,
-which only holds averages).
+Figures 1-3 summarise experiments A-C; Figure 4 shows one typical chip run by run.
+Error bars / bands are 95% bootstrap intervals over the explained chips.
 """
-import argparse
-import json
 import os
 
 import numpy as np
 import pandas as pd
 
-from common import (GREY, HERE, INK, MODEL_COLORS, MODEL_NAMES, NAVY, NICE_NAMES, PINK,
+from common import (GREY, INK, MODEL_COLORS, MODEL_NAMES, NAVY, NICE_NAMES, PINK,
                     PINK_SHADES, RESULTS, TOP_K, bootstrap_ci, load_lime_runs, pyplot, savefig)
 
 plt = pyplot("wide")
 
 
 # ------------------------------------------------------------------ inputs
-def load_tables(summary_path=None):
-    """Per-chip tables for experiments A, B and C (from CSVs, or rebuilt from a summary)."""
-    if not summary_path:
-        return [pd.read_csv(os.path.join(RESULTS, f)) for f in
-                ("A_seeds.csv", "B_samples.csv", "C_width.csv")]
-    with open(os.path.join(HERE, summary_path)) as f:
-        S = json.load(f)
-    n = S.get("chips_explained", 20)
-    # Figure 1 only needs the mean overlap and the share of chips whose #1 changed
-    A = pd.DataFrame([dict(model=m, jaccard=S["A_seeds"][m]["jaccard"],
-                           n_distinct_top1=2 if i < round(n * S["A_share_chips_top1_changes"][m]) else 1)
-                      for m in S["A_seeds"] for i in range(n)])
-    def averages(d):   # drop the *_ci95 entries newer summaries carry
-        return {k: v for k, v in d.items() if not k.endswith("_ci95")}
-    B = pd.DataFrame([dict(n_samples=int(k), **averages(v)) for k, v in S["B_samples"].items()])
-    C = pd.DataFrame([dict(width_mult=float(k), **averages(v)) for k, v in S["C_width"].items()])
-    print("Figures 1-3 drawn from", summary_path)
-    return A, B, C
+def load_tables():
+    """Per-chip stability tables for experiments A (seeds), B (samples) and C (width)."""
+    return [pd.read_csv(os.path.join(RESULTS, f))
+            for f in ("A_seeds.csv", "B_samples.csv", "C_width.csv")]
 
 
 # ------------------------------------------------------------------ Figure 1
@@ -142,12 +123,7 @@ def fig_example_chip():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
-    parser.add_argument("--summary", default=os.environ.get("SUMMARY"),
-                        help="draw Figures 1-3 from this summary JSON instead of results/*.csv")
-    args = parser.parse_args()
-
-    A, B, C = load_tables(args.summary)
+    A, B, C = load_tables()
     fig_seed_instability(A)
     fig_sweep(B, "n_samples", "Number of perturbed samples LIME draws",
               "B. Does asking LIME to try harder (more samples) help?", "fig2_num_samples.png")
